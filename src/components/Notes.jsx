@@ -1,32 +1,43 @@
 import NoteCard from './NoteCard.jsx'
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 
-
 const API_URL = import.meta.env.VITE_API_URL
 
 function Notes() {
-    const [notes, setNotes] = useState([])
-
-
-    const [form, setForm] = useState(() => {
+  const [notes, setNotes] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [form, setForm] = useState(() => {
     const saved = localStorage.getItem('draft')
     return saved ? JSON.parse(saved) : { title: '', body: '' }
   })
-  
   const [search, setSearch] = useState('')
-    const titleRef = useRef(null)
+  const titleRef = useRef(null)
 
-    useEffect(() => {
+  useEffect(() => {
+    let ignore = false
+
     async function loadNotes() {
-      const res = await fetch(API_URL + '/notes')
-      const data = await res.json()
-      setNotes(data)
+      try {
+        const res = await fetch(API_URL + '/notes')
+        if (!res.ok) {
+          throw new Error('The server answered ' + res.status)
+        }
+        const data = await res.json()
+        if (!ignore) setNotes(data)
+      } catch (err) {
+        if (!ignore) setError(err.message)
+      }
+      if (!ignore) setLoading(false)
     }
 
     loadNotes()
+    return () => {
+      ignore = true
+    }
   }, [])
 
-    useEffect(() => {
+  useEffect(() => {
     const id = setTimeout(() => {
       localStorage.setItem('draft', JSON.stringify(form))
     }, 1000)
@@ -38,8 +49,6 @@ function Notes() {
     setForm({ ...form, [name]: value })
   }
 
-
-
   function handleSubmit(e) {
     e.preventDefault()
     const title = form.title.trim()
@@ -47,26 +56,18 @@ function Notes() {
     if (!title || !body) return
     setNotes([...notes, { id: Date.now(), title, body }])
     setForm({ title: '', body: '' })
-        titleRef.current.focus()
+    titleRef.current.focus()
   }
 
-
-
-    const handleDelete = useCallback((id) => {
+  const handleDelete = useCallback((id) => {
     setNotes(notes.filter((note) => note.id !== id))
   }, [notes])
 
-
-
-    const shownNotes = useMemo(() => {
+  const shownNotes = useMemo(() => {
     return notes.filter((note) =>
       note.title.toLowerCase().includes(search.toLowerCase())
     )
   }, [notes, search])
-
-
-
-
 
   return (
     <div className="grid min-h-screen grid-cols-[420px_1fr]">
@@ -74,9 +75,6 @@ function Notes() {
         <h1 className="text-[72px] leading-none font-extralight text-[#b83f45]">
           notes
         </h1>
-
-
-
 
         <div>
           <p className="mb-2 text-[13px] font-normal tracking-wide text-[#949494]">SEARCH</p>
@@ -88,9 +86,6 @@ function Notes() {
           />
         </div>
 
-
-
-
         <form className="grid gap-3" onSubmit={handleSubmit}>
           <p className="text-[13px] font-normal tracking-wide text-[#949494]">NEW NOTE</p>
           <input
@@ -101,7 +96,6 @@ function Notes() {
             onChange={handleChange}
             className="h-[52px] w-full border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
           />
-
           <textarea
             name="body"
             placeholder="Write your note"
@@ -109,18 +103,14 @@ function Notes() {
             onChange={handleChange}
             className="h-[120px] w-full resize-none py-3 border border-[#e6e6e6] px-4 text-lg outline-none placeholder:text-black/40 placeholder:italic focus:border-[#cf7d7d]"
           />
-
           <button
             type="submit"
             className="h-[50px] cursor-pointer bg-[#b83f45] text-[17px] font-normal text-white hover:bg-[#a33439]"
           >
-
             Add note
           </button>
         </form>
       </aside>
-
-
 
       <section className="px-12 py-11">
         <h2 className="mb-6 text-3xl">All notes</h2>
@@ -140,7 +130,9 @@ function Notes() {
             </li>
           ))}
         </ul>
-        {shownNotes.length === 0 && (
+        {loading && <p className="text-lg text-[#949494]">Loading notes...</p>}
+        {error && <p className="text-lg text-[#b83f45]">{error}</p>}
+        {!loading && !error && shownNotes.length === 0 && (
           <p className="text-lg text-[#949494]">No notes found</p>
         )}
       </section>
